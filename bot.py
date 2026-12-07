@@ -15,7 +15,7 @@ def keep_alive():
     HTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 threading.Thread(target=keep_alive, daemon=True).start()
-import os
+
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
 
@@ -37,17 +37,34 @@ ESTRELLAS = [
     ("5,000 ⭐ - S/ 350.90", "5000", "S/ 350.90"),
 ]
 
+def texto_bienvenida(user):
+    nombre = user.first_name or "Cliente"
+    user_at = f"@{user.username}" if user.username else "sin @"
+    return (
+        f"👋 ¡Bienvenido a Hi-Again Store! 🛍️\n\n"
+        f"Tu tienda de confianza para Estrellas ⭐ y Premium 💜\n"
+        f"Entrega rápida y segura.\n\n"
+        f"👤 Tu user: {user_at}\n"
+        f"🆔 Tu ID: {user.id}\n\n"
+        f"¿Qué quieres comprar hoy? 👇"
+    )
+
 def menu_principal():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("👉🏻 Información", callback_data="info")],
-        [InlineKeyboardButton("⭐ ESTRELLAS - desde S/ 4.90", callback_data="menu_estrellas")],
-        [InlineKeyboardButton("💜 PREMIUM 6 MESES - S/ 77.90", callback_data="premium")],
+    ])
+
+def menu_info():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("⭐ ESTRELLAS", callback_data="menu_estrellas")],
+        [InlineKeyboardButton("💜 PREMIUM", callback_data="premium")],
+        [InlineKeyboardButton("⬅️ Volver", callback_data="volver")],
     ])
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.clear()
     await update.message.reply_text(
-        "👋 ¡Bienvenido a Hi-Again Store! 🛍️\n\nTu tienda de confianza para Estrellas ⭐ y Premium 💜\nEntrega rápida y segura.\n\n¿ Qué quieres comprar hoy ? 👇",
+        texto_bienvenida(update.message.from_user),
         reply_markup=menu_principal()
     )
 
@@ -61,15 +78,16 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "ℹ️ INFORMACIÓN - Hi-Again Store 🛍️\n\n"
             "⭐ Estrellas de Telegram para regalar en chats, reacciones y más.\n"
             "💜 Premium 6 meses: todas las funciones Premium por 6 meses.\n\n"
-            "💜 PREMIUM 6 MESES: S/ 77.90\nEn la app sale S/ 89.40, con nosotros te ahorras S/ 11.50 🔥\n\n"
-            "✅ Pago por Yape / Plin\n✅ Entrega rápida\n✅ Soporte en este mismo chat\n\n"
-            "Para comprar, vuelve y elige Estrellas o Premium 👇",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Volver al menú", callback_data="volver")]])
+            "✅ Pago por Yape / Plin\n"
+            "✅ Entrega rápida\n"
+            "✅ Soporte en este mismo chat\n\n"
+            "Elige qué quieres ver 👇",
+            reply_markup=menu_info()
         )
 
     elif data == "volver":
         await query.edit_message_text(
-            "👋 ¡Bienvenido a Hi-Again Store! 🛍️\n\n¿ Qué quieres comprar hoy ? 👇",
+            texto_bienvenida(query.from_user),
             reply_markup=menu_principal()
         )
 
@@ -77,7 +95,7 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         keyboard = []
         for texto, cantidad, precio in ESTRELLAS:
             keyboard.append([InlineKeyboardButton(texto, callback_data=f"star_{cantidad}")])
-        keyboard.append([InlineKeyboardButton("⬅️ Volver", callback_data="volver")])
+        keyboard.append([InlineKeyboardButton("⬅️ Volver a Información", callback_data="info")])
         await query.edit_message_text("⭐ Elige cuántas estrellas quieres:", reply_markup=InlineKeyboardMarkup(keyboard))
 
     elif data.startswith("star_"):
@@ -98,7 +116,7 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "💜 PREMIUM 6 MESES\n💰 Precio: S/ 77.90\nEn la app sale S/ 89.40, te ahorras S/ 11.50 🔥\n\n¿Quieres comprarlo?",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("🛒 COMPRAR", callback_data="comprar")],
-                [InlineKeyboardButton("⬅️ Volver", callback_data="volver")],
+                [InlineKeyboardButton("⬅️ Volver a Información", callback_data="info")],
             ])
         )
 
@@ -107,9 +125,9 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["esperando_user"] = True
         await query.edit_message_text(
             f"🛒 Estás comprando:\n📦 {pedido}\n\n"
-            "Para atenderte en este mismo chat, mándame así:\n\n"
-            "👤 Tu @ de Telegram\nEjemplo: @ejemplo123\n\n"
-            "Solo escribe tu @ y yo te aviso cuando lo reciba ✅"
+            "Para atenderte en este mismo chat, mándame tu user:\n\n"
+            "👤 Tu user sin @\nEjemplo: ejemplo123\n\n"
+            "Solo escribe tu user y yo te aviso cuando lo reciba ✅"
         )
 
 async def recibir_mensaje(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -117,21 +135,21 @@ async def recibir_mensaje(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("Toca /start para ver el catálogo 😊")
         return
 
-    username = update.message.text.strip()
+    username = update.message.text.strip().lstrip("@")
     pedido = context.user_data.get("pedido", "Pedido")
     nombre = update.message.from_user.first_name
     user_id = update.message.from_user.id
     user_at = f"@{update.message.from_user.username}" if update.message.from_user.username else "sin @"
 
     await update.message.reply_text(
-        f"✅ ¡Pedido recibido!\n\n📦 {pedido}\n👤 Tu @: {username}\n\n"
+        f"✅ ¡Pedido recibido!\n\n📦 {pedido}\n👤 Tu user: {username}\n\n"
         "Quédate en este chat, en un momento te escribo para el pago 💜\nNo tienes que ir a ningún otro lado."
     )
 
     if ADMIN_ID:
         await context.bot.send_message(
             chat_id=ADMIN_ID,
-            text=f"🔔 NUEVO PEDIDO\n\n📦 {pedido}\n👤 Cliente: {nombre} ({user_at})\n🆔 ID: {user_id}\n✍️ @ que mandó: {username}\n\nRespóndele en este chat."
+            text=f"🔔 NUEVO PEDIDO\n\n📦 {pedido}\n👤 Cliente: {nombre} ({user_at})\n🆔 ID: {user_id}\n✍️ User que mandó: {username}\n\nRespóndele en este chat."
         )
     context.user_data.clear()
 
