@@ -73,6 +73,19 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     data = query.data
 
+    # --- NUEVO: BOTON RESPONDER PARA EL ADMIN ---
+    if data.startswith("responder_"):
+        if query.from_user.id != ADMIN_ID:
+            return
+        cliente_id = int(data.replace("responder_", ""))
+        context.user_data["respondiendo_a"] = cliente_id
+        await query.message.reply_text(
+            f"✍️ Estás respondiendo al cliente ID {cliente_id}\n\n"
+            "Escribe ahora el mensaje y se lo mando yo por el bot.\n\n"
+            "Para cancelar escribe /cancelar"
+        )
+        return
+
     if data == "info":
         await query.edit_message_text(
             "ℹ️ INFORMACIÓN - Hi-Again Store 🛍️\n\n"
@@ -130,31 +143,4 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Solo escribe tu user y yo te aviso cuando lo reciba ✅"
         )
 
-async def recibir_mensaje(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not context.user_data.get("esperando_user"):
-        await update.message.reply_text("Toca /start para ver el catálogo 😊")
-        return
-
-    username = update.message.text.strip().lstrip("@")
-    pedido = context.user_data.get("pedido", "Pedido")
-    nombre = update.message.from_user.first_name
-    user_id = update.message.from_user.id
-    user_at = f"@{update.message.from_user.username}" if update.message.from_user.username else "sin @"
-
-    await update.message.reply_text(
-        f"✅ ¡Pedido recibido!\n\n📦 {pedido}\n👤 Tu user: {username}\n\n"
-        "Quédate en este chat, en un momento te escribo para el pago 💜\nNo tienes que ir a ningún otro lado."
-    )
-
-    if ADMIN_ID:
-        await context.bot.send_message(
-            chat_id=ADMIN_ID,
-            text=f"🔔 NUEVO PEDIDO\n\n📦 {pedido}\n👤 Cliente: {nombre} ({user_at})\n🆔 ID: {user_id}\n✍️ User que mandó: {username}\n\nRespóndele en este chat."
-        )
-    context.user_data.clear()
-
-app = ApplicationBuilder().token(TOKEN).build()
-app.add_handler(CommandHandler("start", start))
-app.add_handler(CallbackQueryHandler(button))
-app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, recibir_mensaje))
-app.run_polling()
+async def cancelar
