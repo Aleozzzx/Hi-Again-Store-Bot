@@ -73,7 +73,6 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     data = query.data
 
-    # --- NUEVO: BOTON RESPONDER PARA EL ADMIN ---
     if data.startswith("responder_"):
         if query.from_user.id != ADMIN_ID:
             return
@@ -143,4 +142,53 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "Solo escribe tu user y yo te aviso cuando lo reciba ✅"
         )
 
-async def cancelar
+async def cancelar(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.pop("respondiendo_a", None)
+    await update.message.reply_text("❌ Respuesta cancelada.")
+
+async def recibir_mensaje(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.message.from_user.id == ADMIN_ID and context.user_data.get("respondiendo_a"):
+        cliente_id = context.user_data["respondiendo_a"]
+        texto = update.message.text
+        try:
+            await context.bot.send_message(
+                chat_id=cliente_id,
+                text=f"💬 Hi-Again Store:\n\n{texto}"
+            )
+            await update.message.reply_text("✅ Enviado al cliente por el bot.")
+        except Exception as e:
+            await update.message.reply_text(f"❌ No se pudo enviar. El cliente tiene que haberle dado /start al bot antes.\nError: {e}")
+        context.user_data.pop("respondiendo_a", None)
+        return
+
+    if not context.user_data.get("esperando_user"):
+        await update.message.reply_text("Toca /start para ver el catálogo 😊")
+        return
+
+    username = update.message.text.strip().lstrip("@")
+    pedido = context.user_data.get("pedido", "Pedido")
+    nombre = update.message.from_user.first_name
+    user_id = update.message.from_user.id
+    user_at = f"@{update.message.from_user.username}" if update.message.from_user.username else "sin @"
+
+    await update.message.reply_text(
+        f"✅ ¡Pedido recibido!\n\n📦 {pedido}\n👤 Tu user: {username}\n\n"
+        "Quédate en este chat, en un momento te escribo para el pago 💜\nNo tienes que ir a ningún otro lado."
+    )
+
+    if ADMIN_ID:
+        await context.bot.send_message(
+            chat_id=ADMIN_ID,
+            text=f"🔔 NUEVO PEDIDO\n\n📦 {pedido}\n👤 Cliente: {nombre} ({user_at})\n🆔 ID: {user_id}\n✍️ User que mandó: {username}\n\nToca Responder para hablarle por el bot 👇",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("💬 RESPONDER", callback_data=f"responder_{user_id}")]
+            ])
+        )
+    context.user_data.clear()
+
+app = ApplicationBuilder().token(TOKEN).build()
+app.add_handler(CommandHandler("start", start))
+app.add_handler(CommandHandler("cancelar", cancelar))
+app.add_handler(CallbackQueryHandler(button))
+app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, recibir_mensaje))
+app.run_polling()
